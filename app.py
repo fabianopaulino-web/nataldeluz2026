@@ -1,8 +1,14 @@
+
 import streamlit as st
 import requests
 import base64
 import hmac
 import hashlib
+from PIL import Image
+from io import BytesIO
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent
 
 st.set_page_config(
     page_title="Natal de Luz Guaxupé 2026",
@@ -19,9 +25,122 @@ st.info("Aplicativo em fase de testes.")
 senha = st.text_input("Senha de acesso", type="password")
 
 if not hmac.compare_digest(
-    senha, str(st.secrets.get("TEST_PASSWORD", ""))
+    senha.encode("utf-8"),
+    str(st.secrets.get("TEST_PASSWORD", "")).encode("utf-8")
 ) or not senha:
     st.stop()
+
+
+def aplicar_identidade(imagem_bytes):
+
+    foto = Image.open(
+        BytesIO(imagem_bytes)
+    ).convert("RGBA")
+
+    logo = Image.open(
+        BASE_DIR / "LOGO.png"
+    ).convert("RGBA")
+
+    rodape = Image.open(
+        BASE_DIR / "RODAPE.png"
+    ).convert("RGBA")
+
+    largura, altura = foto.size
+
+    # Recorta a região inferior do rodapé oficial
+    rodape = rodape.crop((
+        0,
+        int(rodape.height * 0.63),
+        rodape.width,
+        rodape.height
+    ))
+
+    # Redimensiona proporcionalmente
+    altura_rodape = round(
+        rodape.height * largura / rodape.width
+    )
+
+    rodape = rodape.resize(
+        (largura, altura_rodape),
+        Image.Resampling.LANCZOS
+    )
+
+    # Cria uma extensão inferior para preservar a foto
+    sobreposicao = min(
+        int(altura_rodape * 0.12),
+        int(altura * 0.08)
+    )
+
+    inicio_rodape = altura - sobreposicao
+
+    altura_final = inicio_rodape + altura_rodape
+
+    arte = Image.new(
+        "RGBA",
+        (largura, altura_final),
+        (255, 235, 190, 255)
+    )
+
+    arte.alpha_composite(foto, (0, 0))
+
+    # Suaviza a transição superior do rodapé
+    mascara = Image.new(
+        "L", rodape.size, 255
+    )
+
+    if sobreposicao > 0:
+        for y in range(sobreposicao):
+            valor = round(
+                255 * y / sobreposicao
+            )
+            mascara.paste(
+                valor,
+                (0, y, largura, y + 1)
+            )
+
+    rodape.putalpha(mascara)
+
+    arte.alpha_composite(
+        rodape,
+        (0, inicio_rodape)
+    )
+
+    # Marca oficial com proporções preservadas
+    largura_logo = int(largura * 0.40)
+
+    altura_logo = round(
+        logo.height * largura_logo / logo.width
+    )
+
+    logo = logo.resize(
+        (largura_logo, altura_logo),
+        Image.Resampling.LANCZOS
+    )
+
+    posicao_x = (largura - largura_logo) // 2
+
+    posicao_y = max(
+        0,
+        inicio_rodape
+        + int(altura_rodape * 0.16)
+        - altura_logo // 2
+    )
+
+    arte.alpha_composite(
+        logo,
+        (posicao_x, posicao_y)
+    )
+
+    # Exporta a composição final
+    arquivo = BytesIO()
+
+    arte.convert("RGB").save(
+        arquivo,
+        format="PNG"
+    )
+
+    return arquivo.getvalue()
+
 
 foto = st.file_uploader(
     "Adicione sua fotografia",
@@ -48,16 +167,20 @@ Do not add text, logos or watermarks.
 """
 
 if foto is not None:
+
     if foto.size > 10 * 1024 * 1024:
         st.error("Selecione uma imagem de até 10 MB.")
         st.stop()
 
     st.image(foto, caption="Sua fotografia")
 
-    foto_id = hashlib.sha256(foto.getvalue()).hexdigest()
+    foto_id = hashlib.sha256(
+        foto.getvalue()
+    ).hexdigest()
 
     if st.session_state.get("foto_id") != foto_id:
         st.session_state.pop("resultado", None)
+        st.session_state.pop("imagem_ia", None)
         st.session_state["foto_id"] = foto_id
 
     consentimento = st.checkbox(
@@ -69,9 +192,14 @@ if foto is not None:
         "✨ Acenda minha luz!",
         disabled=not consentimento
     ):
-        st.session_state.pop("resultado", None)
 
-        with st.spinner("A magia do Natal está acontecendo..."):
+        st.session_state.pop("resultado", None)
+        st.session_state.pop("imagem_ia", None)
+
+        with st.spinner(
+            "A magia do Natal está acontecendo..."
+        ):
+
             try:
                 resposta = requests.post(
                     "https://gen.pollinations.ai/v1/images/edits",
@@ -95,15 +223,15 @@ if foto is not None:
                 )
 
                 if resposta.status_code == 200:
+
                     resultado = resposta.json()["data"][0]
+
                     imagem = base64.b64decode(
                         resultado["b64_json"]
                     )
-                    mime = resultado.get(
-                        "media_type", "image/jpeg"
-                    )
-                    st.session_state["resultado"] = imagem
-                    st.session_state["mime"] = mime
+
+                    st.session_state["imagem_ia"] = imagem
+
                 else:
                     st.error(
                         f"Erro na geração: {resposta.status_code}"
@@ -114,21 +242,31 @@ if foto is not None:
                     "Não foi possível concluir a personalização."
                 )
 
-    if "resultado" in st.session_state:
-        st.success("Sua fotografia está pronta!")
-        st.image(st.session_state["resultado"])
+    if (
+        "imagem_ia" in st.session_state
+        and "resultado" not in st.session_state
+    ):
+        try:
+            st.session_state["resultado"] = aplicar_identidade(
+                st.session_state["imagem_ia"]
+            )
+        except Exception:
+            st.error(
+                "A fotografia foi gerada, mas não foi possível "
+                "aplicar a identidade visual."
+            )
 
-        mime = st.session_state["mime"]
-        extensao = {
-            "image/png": "png",
-            "image/webp": "webp"
-        }.get(mime, "jpg")
+    if "resultado" in st.session_state:
+
+        st.success("Sua fotografia está pronta!")
+
+        st.image(st.session_state["resultado"])
 
         st.download_button(
             label="Baixar minha fotografia",
             data=st.session_state["resultado"],
-            file_name=f"Natal-de-Luz-Guaxupe-2026.{extensao}",
-            mime=mime
+            file_name="Natal-de-Luz-Guaxupe-2026.png",
+            mime="image/png"
         )
 
 st.divider()
