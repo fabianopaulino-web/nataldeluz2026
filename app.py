@@ -1,3 +1,4 @@
+
 import streamlit as st
 import requests
 import base64
@@ -46,13 +47,32 @@ def aplicar_identidade(imagem_bytes):
 
     largura, altura = foto.size
 
+    # Recorta a região dos arabescos oficiais
     rodape = rodape.crop((
         0,
-        int(rodape.height * 0.63),
+        int(rodape.height * 0.65),
         rodape.width,
         rodape.height
     ))
 
+    # Remove o fundo azul acima dos arabescos
+    # Preserva os ornamentos dourados e a base creme
+    pixels = rodape.load()
+
+    for x in range(rodape.width):
+        for y in range(rodape.height):
+
+            r, g, b, a = pixels[x, y]
+
+            if (
+                b > r * 1.20
+                and b > g * 1.10
+            ):
+                pixels[x, y] = (r, g, b, 0)
+            else:
+                break
+
+    # Redimensiona o rodapé proporcionalmente
     altura_rodape = round(
         rodape.height * largura / rodape.width
     )
@@ -62,15 +82,18 @@ def aplicar_identidade(imagem_bytes):
         Image.Resampling.LANCZOS
     )
 
+    # Posiciona os arabescos sobre a fotografia
+    # Sem aplicar transparência sobre as pessoas
     sobreposicao = min(
-        int(altura_rodape * 0.12),
-        int(altura * 0.08)
+        int(altura_rodape * 0.35),
+        int(altura * 0.15)
     )
 
     inicio_rodape = altura - sobreposicao
 
     altura_final = inicio_rodape + altura_rodape
 
+    # Mantém o tamanho aprovado da marca
     largura_logo = int(largura * 0.50)
 
     altura_logo = round(
@@ -104,34 +127,26 @@ def aplicar_identidade(imagem_bytes):
         (255, 235, 190, 255)
     )
 
-    arte.alpha_composite(foto, (0, 0))
-
-    mascara = Image.new(
-        "L", rodape.size, 255
+    # CAMADA 1: fotografia integral
+    arte.alpha_composite(
+        foto,
+        (0, 0)
     )
 
-    if sobreposicao > 0:
-        for y in range(sobreposicao):
-            valor = round(
-                255 * y / sobreposicao
-            )
-            mascara.paste(
-                valor,
-                (0, y, largura, y + 1)
-            )
-
-    rodape.putalpha(mascara)
-
+    # CAMADA 2: arabescos dourados
+    # Aplicados diretamente sobre a fotografia
     arte.alpha_composite(
         rodape,
         (0, inicio_rodape)
     )
 
+    # CAMADA 3: marca oficial em primeiro plano
     arte.alpha_composite(
         logo,
         (posicao_x, posicao_y)
     )
 
+    # Mantém a margem inferior reduzida
     limite_logo = posicao_y + altura_logo
 
     espaco_inferior = max(
@@ -189,7 +204,31 @@ objects, colors, materials, patterns and textures.
 
 Do not recolor clothing, accessories or personal objects.
 Do not beautify, rejuvenate or reconstruct faces.
-Preserve every original person.
+
+Preserve every original person and animal.
+
+BODY PRESERVATION AND IMAGE INTEGRITY:
+
+Preserve all visible parts of the original bodies,
+clothing, hands, legs, feet, accessories and objects.
+
+Keep the people fully opaque throughout the image,
+including the entire lower portion of the photograph.
+
+Do not fade, dissolve, blur or erase the lower body.
+
+Absolutely no blue fog, mist, haze, transparency,
+vignetting or gradient overlays covering the people.
+
+Do not blend clothing or body parts into the background.
+
+Preserve the original photographic details down to
+the bottom edge of the original image.
+
+Do not create artificial empty space below the people.
+
+The official logo and decorative footer will be
+added separately during post-processing.
 
 BACKGROUND:
 
