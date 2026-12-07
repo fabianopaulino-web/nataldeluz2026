@@ -65,7 +65,7 @@ def aplicar_identidade(imagem_bytes):
         Image.Resampling.LANCZOS
     )
 
-    # Cria uma extensão inferior para preservar a foto
+    # Preserva a fotografia e suaviza a transição
     sobreposicao = min(
         int(altura_rodape * 0.12),
         int(altura * 0.08)
@@ -74,6 +74,35 @@ def aplicar_identidade(imagem_bytes):
     inicio_rodape = altura - sobreposicao
 
     altura_final = inicio_rodape + altura_rodape
+
+    # Marca oficial 25% maior
+    largura_logo = int(largura * 0.50)
+
+    altura_logo = round(
+        logo.height * largura_logo / logo.width
+    )
+
+    logo = logo.resize(
+        (largura_logo, altura_logo),
+        Image.Resampling.LANCZOS
+    )
+
+    posicao_x = (largura - largura_logo) // 2
+
+    centro_logo = (
+        inicio_rodape + int(altura_rodape * 0.16)
+    )
+
+    posicao_y = max(
+        0,
+        centro_logo - altura_logo // 2
+    )
+
+    # Garante espaço suficiente para a marca
+    altura_final = max(
+        altura_final,
+        posicao_y + altura_logo + int(largura * 0.03)
+    )
 
     arte = Image.new(
         "RGBA",
@@ -105,31 +134,39 @@ def aplicar_identidade(imagem_bytes):
         (0, inicio_rodape)
     )
 
-    # Marca oficial com proporções preservadas
-    largura_logo = int(largura * 0.40)
-
-    altura_logo = round(
-        logo.height * largura_logo / logo.width
-    )
-
-    logo = logo.resize(
-        (largura_logo, altura_logo),
-        Image.Resampling.LANCZOS
-    )
-
-    posicao_x = (largura - largura_logo) // 2
-
-    posicao_y = max(
-        0,
-        inicio_rodape
-        + int(altura_rodape * 0.16)
-        - altura_logo // 2
-    )
-
+    # Aplica a marca oficial sem alterações
     arte.alpha_composite(
         logo,
         (posicao_x, posicao_y)
     )
+
+    # Reduz em 70% a área vazia abaixo da marca
+    limite_logo = posicao_y + altura_logo
+
+    espaco_inferior = max(
+        0,
+        altura_final - limite_logo
+    )
+
+    margem_final = max(
+        int(espaco_inferior * 0.30),
+        int(largura * 0.03)
+    )
+
+    nova_altura = min(
+        altura_final,
+        max(
+            altura,
+            limite_logo + margem_final
+        )
+    )
+
+    arte = arte.crop((
+        0,
+        0,
+        largura,
+        nova_altura
+    ))
 
     # Exporta a composição final
     arquivo = BytesIO()
@@ -148,23 +185,60 @@ foto = st.file_uploader(
 )
 
 PROMPT = """
-Replace the background with a premium royal blue Christmas
-background, with elegant pine branches, soft blue bokeh
-and subtle festive lights.
+Transform the original photograph into a premium,
+photorealistic Christmas campaign portrait.
 
-Add delicate golden glowing light trails wrapping naturally
-around the person, golden micro LED lights, sparkling
-particles and a luminous golden silhouette contour.
+BACKGROUND:
+Completely replace the original background with a clean,
+abstract royal blue and deep cobalt blue background.
 
+Use smooth blue gradients, soft diffuse illumination,
+subtle depth and delicate out-of-focus blue and white
+bokeh lights.
+
+The background must remain abstract, elegant and minimal.
+
+ABSOLUTELY NO pine branches, fir branches, Christmas trees,
+leaves, foliage, plants, ornaments, Christmas balls,
+snowflakes, garlands, wreaths or decorative objects.
+
+GOLDEN LIGHT EFFECTS:
+Add a delicate, thin, luminous golden silhouette contour
+following the natural shape of each person.
+
+Create elegant, fine golden light trails wrapping naturally
+around the body, passing in front of and behind the person.
+
+Add tiny golden micro LED points, subtle sparkling
+particles and small golden star-like highlights.
+
+Use exclusively warm golden yellow light effects on
+the people. Keep the effects refined and realistic.
+
+Avoid thick neon outlines, excessive glow and large
+or exaggerated light trails.
+
+FACIAL AND PHOTOGRAPHIC PRESERVATION:
 Preserve the original facial identity, facial structure,
 expression, age, skin texture, eyes, teeth, hair, clothing,
-body proportions and pose.
+body proportions, pose and personal accessories.
 
-Keep the face unobstructed and photorealistic.
-Maintain the original image orientation.
-Create a professional, elegant Christmas photograph.
-Do not add text, logos or watermarks.
+Preserve all original people in the photograph.
+Do not add, remove or replace anyone.
+
+Keep faces completely unobstructed and photorealistic.
+Maintain natural skin texture and realistic photographic
+details.
+
+Maintain the original image orientation and framing.
+
+Create a professional, elegant and magical photograph
+with natural lighting and high visual quality.
+
+Do not add text, logos, borders, frames or new watermarks.
+Preserve any existing watermarks.
 """
+
 
 if foto is not None:
 
